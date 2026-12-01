@@ -276,6 +276,10 @@ def fetch_page(url: str) -> str:
         return ""
 
 
+class Failure(Exception):
+    """A failure to report in the JSON error field."""
+
+
 def json_answer(answer: str) -> str:
     # The model may wrap the object in a Markdown fence despite the instructions.
     start, end = answer.find("{"), answer.rfind("}")
@@ -306,17 +310,19 @@ def ask_claude(prompt: str, as_json: bool = False) -> int:
     command += ["--setting-sources", "", "--strict-mcp-config"]
     result = subprocess.run(command, input=prompt, text=True, env=env, capture_output=True)
     # The CLI warns about its own sign-in expiry on every run; that is noise for scheduled jobs.
-    for line in result.stderr.splitlines():
-        if not line.startswith("Warning: this sign-in ends"):
-            print(line, file=sys.stderr)
+    expiry = "Warning: this sign-in ends"
+    errors = [line for line in result.stderr.splitlines() if not line.startswith(expiry)]
+    if as_json and result.returncode != 0:
+        raise Failure("claude failed: " + ("; ".join(errors) or f"exit code {result.returncode}"))
+    for line in errors:
+        print(line, file=sys.stderr)
     # Stay silent when there is nothing to report, so scheduled runs send no notification.
     answer = result.stdout.strip()
     if as_json and answer:
         try:
             answer = json_answer(answer)
         except ValueError as err:
-            print(f"error: {err}: {answer}", file=sys.stderr)
-            return 1
+            raise Failure(f"claude gave an unusable answer: {err}") from err
     if answer and answer.rstrip(".").lower() != "nothing to do":
         print(answer)
     return result.returncode
@@ -360,7 +366,18 @@ def main() -> int:
     if args.command == "login":
         login()
         return 0
-    return check(args.dry_run, args.days, args.json)
+    if not args.json:
+        return check(args.dry_run, args.days, False)
+    try:
+        return check(args.dry_run, args.days, True)
+    except (Failure, SystemExit, OSError, ValueError, http.client.HTTPException) as err:
+        # SystemExit carries the message of a failed Samsung Food call.
+        detail = err.code if isinstance(err, SystemExit) else err
+        if not isinstance(detail, str):
+            detail = str(detail) if detail else "failed"
+        error = {"message": "", "prep_hours": 0, "error": " ".join(detail.split())[:300]}
+        print(json.dumps(error, ensure_ascii=False))
+        return 1
 
 
 if __name__ == "__main__":
