@@ -40,9 +40,14 @@ Output:
 
 JSON output: if the request says "Output format: JSON", answer with exactly one
 JSON object and nothing else, no Markdown fence:
-{"message": "<the plain text answer described above>", "prep_hours": <number>}
+{"message": "<the plain text answer described above>", "prep_hours": <number>,
+ "missing_ingredients": ["..."], "missing_sides": ["..."]}
 - message: the plain text answer, with lines separated by \n. If nothing needs
   attention, use "Nothing to do."
 - prep_hours: the longest advance preparation among the items in message, in
   hours. Overnight counts as 12 hours. Use a decimal for parts of an hour
   (30 minutes is 0.5). Use 0 if there is none.
+- missing_ingredients: ingredients the steps use that are missing from the
+  ingredient list. Leave the field out if there are none.
+- missing_sides: the sides you suggest for recipes that need one. Leave the field
+  out if none is needed.

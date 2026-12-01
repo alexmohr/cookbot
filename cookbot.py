@@ -287,7 +287,13 @@ def json_answer(answer: str) -> str:
     if message.rstrip(".").lower() == "nothing to do":
         return ""
     hours = int(hours) if hours == int(hours) else hours
-    return json.dumps({"message": message, "prep_hours": hours}, ensure_ascii=False)
+    result = {"message": message, "prep_hours": hours}
+    # Absent rather than empty when nothing is missing.
+    for key in ("missing_ingredients", "missing_sides"):
+        items = data.get(key)
+        if isinstance(items, list) and items:
+            result[key] = [str(item) for item in items]
+    return json.dumps(result, ensure_ascii=False)
 
 
 def ask_claude(prompt: str, as_json: bool = False) -> int:
