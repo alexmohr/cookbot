@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import getpass
 import http.client
@@ -283,15 +284,25 @@ def ask_claude(prompt: str) -> int:
     # No tools: recipe text is untrusted and must not be able to trigger any action.
     command = ["claude", "-p", "--model", "haiku", "--tools", ""]
     command += ["--setting-sources", "", "--strict-mcp-config"]
-    return subprocess.run(command, input=prompt, text=True, env=env).returncode
+    result = subprocess.run(command, input=prompt, text=True, env=env, capture_output=True)
+    # The CLI warns about its own sign-in expiry on every run; that is noise for scheduled jobs.
+    for line in result.stderr.splitlines():
+        if not line.startswith("Warning: this sign-in ends"):
+            print(line, file=sys.stderr)
+    # Stay silent when there is nothing to report, so scheduled runs send no notification.
+    answer = result.stdout.strip()
+    if answer and answer.rstrip(".").lower() != "nothing to do":
+        print(answer)
+    return result.returncode
 
 
-def check(dry_run: bool) -> int:
+def check(dry_run: bool, days: str) -> int:
     token = session_token()
     now = dt.datetime.now()
-    meals = planned_meals(token, now.date(), now.date() + dt.timedelta(days=1))
+    start = now.date() + dt.timedelta(days=1 if days == "tomorrow" else 0)
+    end = now.date() + dt.timedelta(days=0 if days == "today" else 1)
+    meals = planned_meals(token, start, end)
     if not meals:
-        print("No meals planned.")
         return 0
     ids = {m["recipe_id"] for m in meals if m["recipe_id"]}
     recipes = {i: get_recipe(token, i) for i in sorted(ids)}
@@ -303,18 +314,24 @@ def check(dry_run: bool) -> int:
         print(data)
         return 0
     rules = Path(__file__).with_name("checks.md").read_text()
-    return ask_claude(f"{rules}\nCurrent date and time: {now:%A %Y-%m-%d %H:%M}\n\n{data}\n")
+    scope = {"today": "today only", "tomorrow": "tomorrow only", "both": "today and tomorrow"}[days]
+    stamp = f"{now:%A %Y-%m-%d %H:%M}"
+    return ask_claude(f"{rules}\nDays in the JSON: {scope}\nCurrent date and time: {stamp}\n\n{data}\n")
 
 
 def main() -> int:
-    args = sys.argv[1:]
-    if args == ["login"]:
+    parser = argparse.ArgumentParser(prog="cookbot.py", description="Check planned Samsung Food meals.")
+    parser.add_argument("command", nargs="?", choices=["login"], help="log in and store a session token")
+    parser.add_argument("--dry-run", action="store_true", help="print the data, do not ask Claude")
+    day = parser.add_mutually_exclusive_group()
+    for name in ("today", "tomorrow"):
+        day.add_argument(f"--{name}", dest="days", action="store_const", const=name, help=f"{name} only")
+    parser.set_defaults(days="both")
+    args = parser.parse_args()
+    if args.command == "login":
         login()
         return 0
-    if args in ([], ["--dry-run"]):
-        return check(dry_run=bool(args))
-    print("usage: cookbot.py [login | --dry-run]", file=sys.stderr)
-    return 2
+    return check(args.dry_run, args.days)
 
 
 if __name__ == "__main__":

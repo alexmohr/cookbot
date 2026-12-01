@@ -1,6 +1,7 @@
 Check my planned Samsung Food meals. Your answer is shown as a phone notification.
 
-The JSON below holds the meals planned for today and tomorrow, and their recipes.
+The JSON below holds the meals planned for the days named under "Days in the JSON",
+and their recipes. Ignore the checks for a day that is not included.
 
 For a recipe planned today, check:
 - Advance preparation
@@ -33,6 +34,6 @@ Output:
 - Plain text without Markdown, at most 8 short lines in total.
 - Never state clock times, dates or deadlines. Durations such as "chill 30 min"
   are fine.
-- Urgent preparation first, then one block each for Today and Tomorrow.
+- Urgent preparation first, then one block for each included day.
 - Report only what needs attention. No introduction, summary, reasoning or lines
   saying that something is fine. If nothing needs attention, answer "Nothing to do."

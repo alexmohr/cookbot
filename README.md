@@ -13,6 +13,7 @@ preparation, missing side dishes and ingredient list mismatches. It only reads y
 ```sh
 ./cookbot.py login      # once: paste your Samsung Food session token
 ./cookbot.py            # check the planned meals
+./cookbot.py --today    # check today only (or --tomorrow)
 ./cookbot.py --dry-run  # print the collected data without calling Claude
 ```
 
