@@ -37,3 +37,12 @@ Output:
 - Urgent preparation first, then one block for each included day.
 - Report only what needs attention. No introduction, summary, reasoning or lines
   saying that something is fine. If nothing needs attention, answer "Nothing to do."
+
+JSON output: if the request says "Output format: JSON", answer with exactly one
+JSON object and nothing else, no Markdown fence:
+{"message": "<the plain text answer described above>", "prep_hours": <number>}
+- message: the plain text answer, with lines separated by \n. If nothing needs
+  attention, use "Nothing to do."
+- prep_hours: the longest advance preparation among the items in message, in
+  hours. Overnight counts as 12 hours. Use a decimal for parts of an hour
+  (30 minutes is 0.5). Use 0 if there is none.

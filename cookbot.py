@@ -276,7 +276,21 @@ def fetch_page(url: str) -> str:
         return ""
 
 
-def ask_claude(prompt: str) -> int:
+def json_answer(answer: str) -> str:
+    # The model may wrap the object in a Markdown fence despite the instructions.
+    start, end = answer.find("{"), answer.rfind("}")
+    try:
+        data = json.loads(answer[start : end + 1])
+        message, hours = str(data["message"]).strip(), float(data["prep_hours"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise ValueError("unexpected answer format") from err
+    if message.rstrip(".").lower() == "nothing to do":
+        return ""
+    hours = int(hours) if hours == int(hours) else hours
+    return json.dumps({"message": message, "prep_hours": hours}, ensure_ascii=False)
+
+
+def ask_claude(prompt: str, as_json: bool = False) -> int:
     env = os.environ.copy()
     # An API key would take precedence over the subscription login and be billed separately.
     env.pop("ANTHROPIC_API_KEY", None)
@@ -291,12 +305,18 @@ def ask_claude(prompt: str) -> int:
             print(line, file=sys.stderr)
     # Stay silent when there is nothing to report, so scheduled runs send no notification.
     answer = result.stdout.strip()
+    if as_json and answer:
+        try:
+            answer = json_answer(answer)
+        except ValueError as err:
+            print(f"error: {err}: {answer}", file=sys.stderr)
+            return 1
     if answer and answer.rstrip(".").lower() != "nothing to do":
         print(answer)
     return result.returncode
 
 
-def check(dry_run: bool, days: str) -> int:
+def check(dry_run: bool, days: str, as_json: bool) -> int:
     token = session_token()
     now = dt.datetime.now()
     start = now.date() + dt.timedelta(days=1 if days == "tomorrow" else 0)
@@ -316,13 +336,16 @@ def check(dry_run: bool, days: str) -> int:
     rules = Path(__file__).with_name("checks.md").read_text()
     scope = {"today": "today only", "tomorrow": "tomorrow only", "both": "today and tomorrow"}[days]
     stamp = f"{now:%A %Y-%m-%d %H:%M}"
-    return ask_claude(f"{rules}\nDays in the JSON: {scope}\nCurrent date and time: {stamp}\n\n{data}\n")
+    fmt = "Output format: JSON\n" if as_json else ""
+    prompt = f"{rules}\n{fmt}Days in the JSON: {scope}\nCurrent date and time: {stamp}\n\n{data}\n"
+    return ask_claude(prompt, as_json)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="cookbot.py", description="Check planned Samsung Food meals.")
     parser.add_argument("command", nargs="?", choices=["login"], help="log in and store a session token")
     parser.add_argument("--dry-run", action="store_true", help="print the data, do not ask Claude")
+    parser.add_argument("--json", action="store_true", help="print message and prep_hours as JSON")
     day = parser.add_mutually_exclusive_group()
     for name in ("today", "tomorrow"):
         day.add_argument(f"--{name}", dest="days", action="store_const", const=name, help=f"{name} only")
@@ -331,7 +354,7 @@ def main() -> int:
     if args.command == "login":
         login()
         return 0
-    return check(args.dry_run, args.days)
+    return check(args.dry_run, args.days, args.json)
 
 
 if __name__ == "__main__":
